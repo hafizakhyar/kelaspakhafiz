@@ -11,6 +11,14 @@ import { nilaiService, NilaiRow } from '@/lib/services/nilaiService';
 import { presensiService, SiswaRow } from '@/lib/services/presensiService';
 import { exportToCSV, exportToPDF, importFromCSV } from '@/lib/utils/exportUtils';
 
+interface BabSkor {
+  bab: number;
+  tugas1: number | null;
+  tugas2: number | null;
+  tugas3: number | null;
+  ph: number | null;
+}
+
 interface NilaiSiswa {
   id: string;
   nama: string;
@@ -20,39 +28,32 @@ interface NilaiSiswa {
   nh3: number | null;
   uts: number | null;
   uas: number | null;
+  babScores: BabSkor[];
+  ats: number | null;
+  final: number | null;
 }
 
 function calcNA(row: NilaiSiswa): number | null {
-  const { nh1, nh2, nh3, uts, uas } = row;
-  const nhValues = [nh1, nh2, nh3].filter((v): v is number => v !== null);
-  const hasAny = nhValues.length > 0 || uts !== null || uas !== null;
-  if (!hasAny) return null;
+  const { nh1, nh2, nh3, uts, uas, babScores, ats, final } = row;
+  const values = [
+    ...[nh1, nh2, nh3, uts, uas].filter((v): v is number => v !== null),
+    ...babScores.flatMap((item) => [item.tugas1, item.tugas2, item.tugas3, item.ph].filter((v): v is number => v !== null)),
+    ...(ats !== null ? [ats] : []),
+    ...(final !== null ? [final] : []),
+  ];
 
-  let totalWeight = 0;
-  let totalScore = 0;
+  if (values.length === 0) return null;
 
-  if (nhValues.length > 0) {
-    const nhAvg = nhValues.reduce((a, b) => a + b, 0) / nhValues.length;
-    totalScore += nhAvg * 0.4;
-    totalWeight += 0.4;
-  }
-  if (uts !== null) {
-    totalScore += uts * 0.3;
-    totalWeight += 0.3;
-  }
-  if (uas !== null) {
-    totalScore += uas * 0.3;
-    totalWeight += 0.3;
-  }
-
-  if (totalWeight === 0) return null;
-  return Math.round((totalScore / totalWeight) * 10) / 10;
+  const average = values.reduce((sum, value) => sum + value, 0) / values.length;
+  return Math.round(average * 10) / 10;
 }
 
 export default function LeggerPage() {
   const [selectedKelas, setSelectedKelas] = useState('X IPA 1');
   const [selectedMapel, setSelectedMapel] = useState('Kimia');
-  const [selectedSemester, setSelectedSemester] = useState('ganjil-2026');
+  const [selectedSemesterType, setSelectedSemesterType] = useState<'ganjil' | 'genap'>('ganjil');
+  const [selectedSemesterYear, setSelectedSemesterYear] = useState<'2026' | '2025'>('2026');
+  const selectedSemester = `${selectedSemesterType}-${selectedSemesterYear}`;
   const [kkm, setKKM] = useState(75);
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -80,6 +81,17 @@ export default function LeggerPage() {
         const merged: NilaiSiswa[] = siswaList
           .map((s: SiswaRow) => {
             const existing = nilaiMap.get(s.id);
+            const defaultBabScores = Array.from({ length: 4 }, (_, index) => ({
+              bab: index + 1,
+              tugas1: index === 0 ? existing?.nh1 ?? null : null,
+              tugas2: index === 0 ? existing?.nh2 ?? null : null,
+              tugas3: index === 0 ? existing?.nh3 ?? null : null,
+              ph: index === 0 ? existing?.uts ?? null : null,
+            }));
+            const babScores = Array.isArray(existing?.bab_scores) && existing.bab_scores.length > 0
+              ? existing.bab_scores as BabSkor[]
+              : defaultBabScores;
+
             return {
               id: s.id,
               nama: s.nama,
@@ -89,6 +101,9 @@ export default function LeggerPage() {
               nh3: existing?.nh3 ?? null,
               uts: existing?.uts ?? null,
               uas: existing?.uas ?? null,
+              babScores,
+              ats: existing?.uts ?? null,
+              final: existing?.uas ?? null,
             };
           })
           .sort((a: NilaiSiswa, b: NilaiSiswa) => a.nama.localeCompare(b.nama, 'id'));
@@ -122,11 +137,29 @@ export default function LeggerPage() {
 
   const handleNilaiChange = (
     id: string,
-    field: keyof NilaiSiswa,
+    field: string,
     value: number | null
   ) => {
     setNilaiData((prev) =>
-      prev.map((s) => (s.id === id ? { ...s, [field]: value } : s))
+      prev.map((s) => {
+        if (s.id !== id) return s;
+
+        const babMatch = field.match(/^bab-(\d+)-(tugas1|tugas2|tugas3|ph)$/);
+        if (babMatch) {
+          const babIndex = Number(babMatch[1]) - 1;
+          const key = babMatch[2] as keyof BabSkor;
+          const nextBabScores = [...s.babScores];
+          if (nextBabScores[babIndex]) {
+            nextBabScores[babIndex] = { ...nextBabScores[babIndex], [key]: value };
+          }
+          return { ...s, babScores: nextBabScores };
+        }
+
+        if (field === 'ats') return { ...s, ats: value };
+        if (field === 'final') return { ...s, final: value };
+
+        return { ...s, [field as keyof NilaiSiswa]: value };
+      })
     );
   };
 
@@ -157,11 +190,11 @@ export default function LeggerPage() {
       Kelas: selectedKelas,
       Mapel: selectedMapel,
       Semester: selectedSemester,
-      NH1: s.nh1 ?? '',
-      NH2: s.nh2 ?? '',
-      NH3: s.nh3 ?? '',
-      UTS: s.uts ?? '',
-      UAS: s.uas ?? '',
+      PH1: s.nh1 ?? '',
+      PH2: s.nh2 ?? '',
+      PH3: s.nh3 ?? '',
+      ATS: s.uts ?? '',
+      ASAS: s.uas ?? '',
       NA: calcNA(s) ?? '',
     }));
     exportToCSV(rows, `Legger_${selectedKelas}_${selectedMapel}_${selectedSemester}`);
@@ -177,22 +210,22 @@ export default function LeggerPage() {
         { header: 'No', dataKey: 'No' },
         { header: 'Nama', dataKey: 'Nama' },
         { header: 'NIS', dataKey: 'NIS' },
-        { header: 'NH1', dataKey: 'NH1' },
-        { header: 'NH2', dataKey: 'NH2' },
-        { header: 'NH3', dataKey: 'NH3' },
-        { header: 'UTS', dataKey: 'UTS' },
-        { header: 'UAS', dataKey: 'UAS' },
+        { header: 'PH 1', dataKey: 'PH1' },
+        { header: 'PH 2', dataKey: 'PH2' },
+        { header: 'PH 3', dataKey: 'PH3' },
+        { header: 'ATS', dataKey: 'ATS' },
+        { header: 'ASAS', dataKey: 'ASAS' },
         { header: 'NA', dataKey: 'NA' },
       ],
       data: nilaiData.map((s, i) => ({
         No: i + 1,
         Nama: s.nama,
         NIS: s.nis,
-        NH1: s.nh1 ?? '-',
-        NH2: s.nh2 ?? '-',
-        NH3: s.nh3 ?? '-',
-        UTS: s.uts ?? '-',
-        UAS: s.uas ?? '-',
+        PH1: s.nh1 ?? '-',
+        PH2: s.nh2 ?? '-',
+        PH3: s.nh3 ?? '-',
+        ATS: s.uts ?? '-',
+        ASAS: s.uas ?? '-',
         NA: calcNA(s) ?? '-',
       })),
       filename: `Legger_${selectedKelas}_${selectedMapel}_${selectedSemester}`,
@@ -204,7 +237,7 @@ export default function LeggerPage() {
   const handleImportCSV = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    importFromCSV<{ NIS: string; NH1: string; NH2: string; NH3: string; UTS: string; UAS: string }>(
+    importFromCSV<{ NIS: string; PH1?: string; PH2?: string; PH3?: string; ATS?: string; ASAS?: string; NH1?: string; NH2?: string; NH3?: string; UTS?: string; UAS?: string }>(
       file,
       (rows) => {
         let updated = 0;
@@ -215,11 +248,11 @@ export default function LeggerPage() {
             updated++;
             return {
               ...s,
-              nh1: match.NH1 !== '' && match.NH1 !== undefined ? Number(match.NH1) : s.nh1,
-              nh2: match.NH2 !== '' && match.NH2 !== undefined ? Number(match.NH2) : s.nh2,
-              nh3: match.NH3 !== '' && match.NH3 !== undefined ? Number(match.NH3) : s.nh3,
-              uts: match.UTS !== '' && match.UTS !== undefined ? Number(match.UTS) : s.uts,
-              uas: match.UAS !== '' && match.UAS !== undefined ? Number(match.UAS) : s.uas,
+              nh1: match.PH1 !== '' && match.PH1 !== undefined ? Number(match.PH1) : match.NH1 !== '' && match.NH1 !== undefined ? Number(match.NH1) : s.nh1,
+              nh2: match.PH2 !== '' && match.PH2 !== undefined ? Number(match.PH2) : match.NH2 !== '' && match.NH2 !== undefined ? Number(match.NH2) : s.nh2,
+              nh3: match.PH3 !== '' && match.PH3 !== undefined ? Number(match.PH3) : match.NH3 !== '' && match.NH3 !== undefined ? Number(match.NH3) : s.nh3,
+              uts: match.ATS !== '' && match.ATS !== undefined ? Number(match.ATS) : match.UTS !== '' && match.UTS !== undefined ? Number(match.UTS) : s.uts,
+              uas: match.ASAS !== '' && match.ASAS !== undefined ? Number(match.ASAS) : match.UAS !== '' && match.UAS !== undefined ? Number(match.UAS) : s.uas,
             };
           })
         );
@@ -249,8 +282,9 @@ export default function LeggerPage() {
         nh1: s.nh1,
         nh2: s.nh2,
         nh3: s.nh3,
-        uts: s.uts,
-        uas: s.uas,
+        uts: s.ats,
+        uas: s.final,
+        bab_scores: s.babScores,
       }));
 
       const success = await nilaiService.upsertNilai(records);
@@ -281,7 +315,7 @@ export default function LeggerPage() {
           <div>
             <h2 className="text-2xl font-700 text-foreground">Daftar Nilai (Legger)</h2>
             <p className="text-sm text-muted-foreground mt-0.5">
-              Input nilai formatif (NH) dan sumatif (UTS/UAS). Nilai Akhir dihitung otomatis: 40% NH + 30% UTS + 30% UAS.
+              Input nilai PH, ATS, dan ASAS. Nilai Akhir dihitung otomatis sebagai rata-rata dari nilai yang sudah diisi.
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
@@ -362,7 +396,15 @@ export default function LeggerPage() {
           selectedMapel={selectedMapel}
           onMapelChange={setSelectedMapel}
           selectedSemester={selectedSemester}
-          onSemesterChange={setSelectedSemester}
+          onSemesterChange={(value) => {
+            const [type, year] = value.split('-') as ['ganjil' | 'genap', '2026' | '2025'];
+            setSelectedSemesterType(type);
+            setSelectedSemesterYear(year);
+          }}
+          selectedSemesterType={selectedSemesterType}
+          onSemesterTypeChange={setSelectedSemesterType}
+          selectedSemesterYear={selectedSemesterYear}
+          onSemesterYearChange={setSelectedSemesterYear}
           onExport={handleExport}
           kkm={kkm}
           onKKMChange={setKKM}
@@ -394,7 +436,7 @@ export default function LeggerPage() {
           <span>{nilaiData.length} siswa</span>
           <span className="flex-1" />
           <span className="text-[11px]">
-            Rumus NA: (NH1+NH2+NH3)/3 × 40% + UTS × 30% + UAS × 30%
+            Penilaian kelas 4 dibagi menjadi 4 bab, setiap bab memuat 4 nilai: tugas 1, tugas 2, tugas 3, dan PH.
           </span>
         </div>
 
@@ -444,6 +486,7 @@ export default function LeggerPage() {
             onNilaiChange={handleNilaiChange}
             kkm={kkm}
             externalSortDir={sortDir}
+            semesterType={selectedSemesterType}
           />
         )}
 

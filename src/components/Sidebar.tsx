@@ -22,6 +22,7 @@ import {
   BookOpenCheck,
   CalendarCheck,
 } from 'lucide-react';
+import SidebarUiControls from './SidebarUiControls';
 
 interface NavItem {
   id: string;
@@ -232,6 +233,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
 
       {/* Bottom section */}
       <div className="border-t border-border p-2 space-y-0.5">
+        <SidebarUiControls />
         {!collapsed && (
           <p className="px-2 pt-1 pb-1 text-[10px] font-600 uppercase tracking-widest text-muted-foreground">
             Akun

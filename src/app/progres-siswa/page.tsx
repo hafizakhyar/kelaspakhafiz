@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import AppLayout from '@/components/AppLayout';
 import { User, TrendingUp, AlertTriangle, CheckCircle2, BookOpen, CalendarCheck, ClipboardCheck, ChevronDown, RefreshCw, Award,  } from 'lucide-react';
 import {
@@ -14,10 +14,12 @@ import {
   ReferenceLine,
 } from 'recharts';
 import { progressService, StudentProgressData, SiswaListItem } from '@/lib/services/progressService';
+import Papa from 'papaparse';
+import jsPDF from 'jspdf';
+import 'jspdf-autotable';
+import * as XLSX from 'xlsx';
 
 
-const KELAS_LIST = ['X IPA 1', 'X IPA 2', 'XI IPA 1', 'XI IPA 2', 'XII IPA'];
-const MAPEL_LIST = ['Kimia', 'Matematika', 'Fisika', 'Biologi'];
 const SEMESTER_LIST = ['ganjil-2026', 'genap-2026', 'ganjil-2025', 'genap-2025'];
 
 function getScoreColor(score: number | null, kkm: number): string {
@@ -82,17 +84,26 @@ function StatCard({ icon, label, value, sub, accent, progress, progressColor }: 
 }
 
 export default function ProgressSiswaPage() {
-  const [selectedKelas, setSelectedKelas] = useState('X IPA 1');
-  const [selectedMapel, setSelectedMapel] = useState('Kimia');
+  const [selectedKelas, setSelectedKelas] = useState('');
+  const [selectedMapel, setSelectedMapel] = useState('');
   const [selectedSemester, setSelectedSemester] = useState('ganjil-2026');
   const [kkm, setKkm] = useState(75);
   const [siswaList, setSiswaList] = useState<SiswaListItem[]>([]);
   const [selectedSiswaId, setSelectedSiswaId] = useState<string>('');
   const [progressData, setProgressData] = useState<StudentProgressData | null>(null);
+  const [kelasOptions, setKelasOptions] = useState<string[]>([]);
+  const [mapelOptions, setMapelOptions] = useState<string[]>([]);
   const [isLoadingSiswa, setIsLoadingSiswa] = useState(false);
   const [isLoadingProgress, setIsLoadingProgress] = useState(false);
+  const [isLoadingFilters, setIsLoadingFilters] = useState(false);
 
   const loadSiswa = useCallback(async (kelas: string) => {
+    if (!kelas) {
+      setSiswaList([]);
+      setSelectedSiswaId('');
+      return;
+    }
+
     setIsLoadingSiswa(true);
     setProgressData(null);
     setSelectedSiswaId('');
@@ -121,7 +132,39 @@ export default function ProgressSiswaPage() {
   }, []);
 
   useEffect(() => {
-    loadSiswa(selectedKelas);
+    let active = true;
+
+    const loadFilters = async () => {
+      setIsLoadingFilters(true);
+      try {
+        const [kelasList, mapelList] = await Promise.all([
+          progressService.getKelasUnik(),
+          progressService.getMapelUnik(),
+        ]);
+
+        if (!active) return;
+
+        setKelasOptions(kelasList);
+        setMapelOptions(mapelList);
+        setSelectedKelas((current) => (current && kelasList.includes(current) ? current : kelasList[0] ?? ''));
+        setSelectedMapel((current) => (current && mapelList.includes(current) ? current : mapelList[0] ?? ''));
+      } catch (err) {
+        console.error('loadFilters error:', err);
+      } finally {
+        setIsLoadingFilters(false);
+      }
+    };
+
+    loadFilters();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (selectedKelas) {
+      loadSiswa(selectedKelas);
+    }
   }, [selectedKelas, loadSiswa]);
 
   useEffect(() => {
@@ -135,6 +178,119 @@ export default function ProgressSiswaPage() {
     .map((n) => ({ name: n.komponen, nilai: n.nilai })) ?? [];
 
   const selectedSiswa = siswaList.find((s) => s.id === selectedSiswaId);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const exportClassExcel = async () => {
+    const rows = await progressService.getClassProgressSummary(selectedKelas, selectedMapel, selectedSemester, kkm);
+    const worksheet = XLSX.utils.json_to_sheet(rows.map((row) => ({
+      No: row.no,
+      Nama: row.nama,
+      NIS: row.nis,
+      Kelas: row.kelas,
+      NH1: row.nh1 ?? '',
+      NH2: row.nh2 ?? '',
+      NH3: row.nh3 ?? '',
+      UTS: row.uts ?? '',
+      UAS: row.uas ?? '',
+      NilaiAkhir: row.nilaiAkhir ?? '',
+      Kehadiran: row.attendanceRate,
+      Hadir: row.hadir,
+      Izin: row.izin,
+      Sakit: row.sakit,
+      Alpa: row.alpa,
+      PenyelesaianTugas: row.taskCompletion,
+      DiAtasKKM: row.isAboveKKM ? 'Ya' : 'Tidak',
+      Warnings: row.warnings.join(' | '),
+    })));
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'ProgresSiswa');
+    XLSX.writeFile(workbook, `progres_siswa_${selectedKelas.replace(/\s+/g, '_')}_${selectedSemester}.xlsx`);
+  };
+
+  const importExcel = async (file: File) => {
+    const data = await file.arrayBuffer();
+    const workbook = XLSX.read(data, { type: 'array' });
+    const payload: { siswa?: any[]; nilai?: any[]; presensi?: any[] } = {};
+
+    if (workbook.SheetNames.includes('siswa')) {
+      payload.siswa = XLSX.utils.sheet_to_json(workbook.Sheets['siswa']);
+    }
+    if (workbook.SheetNames.includes('nilai')) {
+      payload.nilai = XLSX.utils.sheet_to_json(workbook.Sheets['nilai']);
+    }
+    if (workbook.SheetNames.includes('presensi')) {
+      payload.presensi = XLSX.utils.sheet_to_json(workbook.Sheets['presensi']);
+    }
+
+    if (!payload.siswa && !payload.nilai && !payload.presensi) {
+      alert('File Excel harus berisi sheet: siswa, nilai, atau presensi');
+      return;
+    }
+
+    const result = await progressService.importExcelData(payload);
+    alert(result.messages.join('\n'));
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleImportClick = () => {
+    fileInputRef.current?.click();
+  };
+
+  function exportCSV() {
+    if (!progressData) return;
+    const rows: Record<string, any>[] = [];
+    rows.push({ Field: 'Nama', Value: progressData.siswa.nama });
+    rows.push({ Field: 'NIS', Value: progressData.siswa.nis });
+    rows.push({ Field: 'Kelas', Value: progressData.siswa.kelas });
+    rows.push({ Field: 'Nilai Akhir', Value: progressData.nilaiAkhir ?? '' });
+    rows.push({ Field: 'Tingkat Kehadiran (%)', Value: progressData.attendanceRate });
+    rows.push({ Field: 'Penyelesaian Tugas (%)', Value: progressData.taskCompletion });
+    rows.push({ Field: 'Warnings', Value: progressData.warnings.join(' | ') });
+    rows.push({});
+    rows.push({ Field: 'Komponen', Nilai: 'Nilai' });
+    progressData.nilaiTrend.forEach((n) => rows.push({ Field: n.komponen, Nilai: n.nilai ?? '' }));
+
+    const csv = Papa.unparse(rows);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${progressData.siswa.nama.replace(/\s+/g, '_')}_report.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportPDF() {
+    if (!progressData) return;
+    const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+    const left = 40;
+    let y = 40;
+    doc.setFontSize(16);
+    doc.text(`Laporan Progres - ${progressData.siswa.nama}`, left, y);
+    y += 20;
+    doc.setFontSize(11);
+    doc.text(`NIS: ${progressData.siswa.nis}`, left, y);
+    doc.text(`Kelas: ${progressData.siswa.kelas}`, left + 300, y);
+    y += 18;
+    doc.text(`Nilai Akhir: ${progressData.nilaiAkhir ?? '—'}`, left, y);
+    doc.text(`Kehadiran: ${progressData.attendanceRate}%`, left + 300, y);
+    y += 18;
+    doc.text(`Penyelesaian Tugas: ${progressData.taskCompletion}%`, left, y);
+    y += 24;
+
+    const tableData = progressData.nilaiTrend.map((n) => [n.komponen, n.nilai !== null ? String(n.nilai) : '—']);
+    // @ts-ignore
+    (doc as any).autoTable({
+      head: [['Komponen', 'Nilai']],
+      body: tableData,
+      startY: y,
+      theme: 'grid',
+      styles: { fontSize: 10 },
+    });
+
+    const filename = `${progressData.siswa.nama.replace(/\s+/g, '_')}_report.pdf`;
+    doc.save(filename);
+  }
 
   return (
     <AppLayout>
@@ -145,15 +301,57 @@ export default function ProgressSiswaPage() {
             <h1 className="text-xl font-bold text-foreground">Progres Individu Siswa</h1>
             <p className="text-sm text-muted-foreground mt-0.5">Pantau tren nilai, kehadiran, dan penyelesaian tugas per siswa</p>
           </div>
-          <button
-            onClick={() => selectedSiswaId && loadProgress(selectedSiswaId, selectedKelas, selectedMapel, selectedSemester, kkm)}
-            disabled={isLoadingProgress}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary/10 text-primary text-sm font-medium hover:bg-primary/20 transition-colors disabled:opacity-50"
-          >
-            <RefreshCw size={15} className={isLoadingProgress ? 'animate-spin' : ''} />
-            Perbarui
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => selectedSiswaId && loadProgress(selectedSiswaId, selectedKelas, selectedMapel, selectedSemester, kkm)}
+              disabled={isLoadingProgress}
+              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary/10 text-primary text-sm font-medium hover:bg-primary/20 transition-colors disabled:opacity-50"
+            >
+              <RefreshCw size={15} className={isLoadingProgress ? 'animate-spin' : ''} />
+              Perbarui
+            </button>
+
+            <button
+              onClick={() => { if (progressData) exportCSV(); }}
+              disabled={!progressData}
+              className="flex items-center gap-2 px-3 py-2 rounded-lg bg-muted text-sm hover:bg-muted/80 disabled:opacity-50"
+            >
+              Ekspor CSV
+            </button>
+
+            <button
+              onClick={() => { if (progressData) exportPDF(); }}
+              disabled={!progressData}
+              className="flex items-center gap-2 px-3 py-2 rounded-lg bg-muted text-sm hover:bg-muted/80 disabled:opacity-50"
+            >
+              Ekspor PDF
+            </button>
+
+            <button
+              onClick={exportClassExcel}
+              className="flex items-center gap-2 px-3 py-2 rounded-lg bg-muted text-sm hover:bg-muted/80"
+            >
+              Ekspor Excel Semua
+            </button>
+
+            <button
+              onClick={handleImportClick}
+              className="flex items-center gap-2 px-3 py-2 rounded-lg bg-muted text-sm hover:bg-muted/80"
+            >
+              Impor Excel
+            </button>
+          </div>
         </div>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".xlsx,.xls"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) importExcel(file);
+          }}
+        />
 
         {/* Filters */}
         <div className="bg-card border border-border rounded-xl p-4">
@@ -165,9 +363,16 @@ export default function ProgressSiswaPage() {
                 <select
                   value={selectedKelas}
                   onChange={(e) => setSelectedKelas(e.target.value)}
-                  className="w-full appearance-none bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground pr-8 focus:outline-none focus:ring-2 focus:ring-primary/30"
+                  disabled={isLoadingFilters || kelasOptions.length === 0}
+                  className="w-full appearance-none bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground pr-8 focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-50"
                 >
-                  {KELAS_LIST.map((k) => <option key={k} value={k}>{k}</option>)}
+                  {isLoadingFilters ? (
+                    <option value="">Memuat...</option>
+                  ) : kelasOptions.length === 0 ? (
+                    <option value="">Tidak ada kelas</option>
+                  ) : (
+                    kelasOptions.map((k) => <option key={k} value={k}>{k}</option>)
+                  )}
                 </select>
                 <ChevronDown size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
               </div>
@@ -202,9 +407,16 @@ export default function ProgressSiswaPage() {
                 <select
                   value={selectedMapel}
                   onChange={(e) => setSelectedMapel(e.target.value)}
-                  className="w-full appearance-none bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground pr-8 focus:outline-none focus:ring-2 focus:ring-primary/30"
+                  disabled={isLoadingFilters || mapelOptions.length === 0}
+                  className="w-full appearance-none bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground pr-8 focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-50"
                 >
-                  {MAPEL_LIST.map((m) => <option key={m} value={m}>{m}</option>)}
+                  {isLoadingFilters ? (
+                    <option value="">Memuat...</option>
+                  ) : mapelOptions.length === 0 ? (
+                    <option value="">Tidak ada mata pelajaran</option>
+                  ) : (
+                    mapelOptions.map((m) => <option key={m} value={m}>{m}</option>)
+                  )}
                 </select>
                 <ChevronDown size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
               </div>
@@ -324,6 +536,54 @@ export default function ProgressSiswaPage() {
                 progress={Math.round(progressData.taskCompletion)}
                 progressColor={progressData.taskCompletion >= 60 ? '#f59e0b' : '#ef4444'}
               />
+            </div>
+
+            {/* Simple Analysis / Recommendations */}
+            <div className="sm:col-span-3">
+              <div className="bg-card border border-border rounded-xl p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-2">
+                    <TrendingUp size={16} className="text-primary" />
+                    <h3 className="text-sm font-semibold text-foreground">Analisis & Rekomendasi</h3>
+                  </div>
+                </div>
+                <div className="text-sm text-muted-foreground space-y-2">
+                  {(() => {
+                    const lines: string[] = [];
+                    if (!progressData) return <p>Tidak ada data untuk dianalisis.</p>;
+                    // Attendance
+                    if (progressData.attendanceRate < 75) {
+                      lines.push(`Kehadiran rendah (${progressData.attendanceRate}%). Rekomendasi: hubungi orang tua dan berikan pengingat mengenai kehadiran.`);
+                    } else {
+                      lines.push(`Kehadiran baik (${progressData.attendanceRate}%). Pertahankan komunikasi positif.`);
+                    }
+                    // Nilai
+                    if (progressData.nilaiAkhir === null) {
+                      lines.push('Belum ada nilai akhir; pantau komponen nilai (NH/UTS/UAS) dan dorong pengumpulan tugas.');
+                    } else if (!progressData.isAboveKKM) {
+                      lines.push(`Nilai akhir ${progressData.nilaiAkhir} di bawah KKM (${kkm}). Rekomendasi: sesi remedial atau tugas pengayaan.`);
+                    } else {
+                      lines.push(`Nilai akhir ${progressData.nilaiAkhir} berada di atas KKM — performa memuaskan.`);
+                    }
+                    // Tasks
+                    if (progressData.taskCompletion < 60) {
+                      lines.push(`Penyelesaian tugas rendah (${progressData.taskCompletion}%). Rekomendasi: tinjau beban tugas atau beri tenggat ulang.`);
+                    } else {
+                      lines.push(`Penyelesaian tugas ${progressData.taskCompletion}% — cukup baik.`);
+                    }
+                    // Warnings
+                    if (progressData.warnings.length > 0) {
+                      lines.push('Perhatian: ' + progressData.warnings.join(' | '));
+                    }
+
+                    return (
+                      <ul className="list-disc list-inside space-y-1 text-foreground">
+                        {lines.map((l, i) => <li key={i}>{l}</li>)}
+                      </ul>
+                    );
+                  })()}
+                </div>
+              </div>
             </div>
 
             {/* Grade Trend Chart */}

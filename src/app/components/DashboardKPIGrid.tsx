@@ -47,9 +47,9 @@ function KPICard({ title, value, subtitle, icon, trend, alert, accent, colSpan, 
   const isQuoteCard = Boolean(quote);
 
   const cardContent = (
-    <div className={`${colSpan ?? ''} ${cardClass} rounded-xl p-5 shadow-card card-hover flex flex-col gap-4 ${href ? 'cursor-pointer hover:-translate-y-0.5 transition-transform' : ''}`}>
+    <div className={`${colSpan ?? ''} ${cardClass} card-radius card-padding shadow-card card-hover flex flex-col gap-4 ${href ? 'cursor-pointer hover:-translate-y-0.5 transition-transform' : ''}`}>
       <div className="flex items-start justify-between">
-        <div className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${iconClass}`}>
+        <div className={`kpi-icon-size rounded-lg flex items-center justify-center flex-shrink-0 ${iconClass}`}>
           {icon}
         </div>
         {alert && (
@@ -59,8 +59,8 @@ function KPICard({ title, value, subtitle, icon, trend, alert, accent, colSpan, 
         )}
       </div>
       <div>
-        <p className="text-[11px] font-500 text-muted-foreground uppercase tracking-wider mb-1">{title}</p>
-        {!isQuoteCard && <p className={`text-3xl font-800 font-tabular leading-none ${valueClass}`}>{value}</p>}
+        <p className="kpi-title font-500 text-muted-foreground uppercase tracking-wider mb-1">{title}</p>
+        {!isQuoteCard && <p className={`kpi-value font-800 font-tabular ${valueClass}`}>{value}</p>}
       </div>
       <div>
         {isQuoteCard ? (
@@ -70,7 +70,7 @@ function KPICard({ title, value, subtitle, icon, trend, alert, accent, colSpan, 
           </div>
         ) : (
           <>
-            <p className="text-xs text-muted-foreground leading-snug">{subtitle}</p>
+            <p className="kpi-subtitle text-muted-foreground leading-snug">{subtitle}</p>
             {trend && (
               <p className={`text-xs font-500 mt-1 ${trend.positive ? 'text-[var(--positive)]' : 'text-negative'}`}>
                 {trend.positive ? '▲' : '▼'} {trend.value}

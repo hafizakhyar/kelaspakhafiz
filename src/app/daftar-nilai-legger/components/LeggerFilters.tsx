@@ -13,6 +13,10 @@ interface LeggerFiltersProps {
   onMapelChange: (m: string) => void;
   selectedSemester: string;
   onSemesterChange: (s: string) => void;
+  selectedSemesterType: 'ganjil' | 'genap';
+  onSemesterTypeChange: (s: 'ganjil' | 'genap') => void;
+  selectedSemesterYear: '2026' | '2025';
+  onSemesterYearChange: (y: '2026' | '2025') => void;
   onExport: () => void;
   kkm: number;
   onKKMChange: (v: number) => void;
@@ -25,6 +29,10 @@ export default function LeggerFilters({
   onMapelChange,
   selectedSemester,
   onSemesterChange,
+  selectedSemesterType,
+  onSemesterTypeChange,
+  selectedSemesterYear,
+  onSemesterYearChange,
   onExport,
   kkm,
   onKKMChange,
@@ -91,13 +99,34 @@ export default function LeggerFilters({
           Semester
         </label>
         <select
-          value={selectedSemester}
-          onChange={(e) => onSemesterChange(e.target.value)}
+          value={selectedSemesterType}
+          onChange={(e) => {
+            const next = e.target.value as 'ganjil' | 'genap';
+            onSemesterTypeChange(next);
+            onSemesterChange(`${next}-${selectedSemesterYear}`);
+          }}
           className="bg-muted border border-border rounded-lg px-3 py-1.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring cursor-pointer"
         >
-          <option value="ganjil-2026">Ganjil 2026/2027</option>
-          <option value="genap-2026">Genap 2025/2026</option>
-          <option value="ganjil-2025">Ganjil 2025/2026</option>
+          <option value="ganjil">Ganjil</option>
+          <option value="genap">Genap</option>
+        </select>
+      </div>
+
+      <div className="flex flex-col gap-0.5">
+        <label className="text-[10px] font-500 text-muted-foreground uppercase tracking-wide">
+          Tahun
+        </label>
+        <select
+          value={selectedSemesterYear}
+          onChange={(e) => {
+            const next = e.target.value as '2026' | '2025';
+            onSemesterYearChange(next);
+            onSemesterChange(`${selectedSemesterType}-${next}`);
+          }}
+          className="bg-muted border border-border rounded-lg px-3 py-1.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring cursor-pointer"
+        >
+          <option value="2026">2026/2027</option>
+          <option value="2025">2025/2026</option>
         </select>
       </div>
 

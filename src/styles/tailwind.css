@@ -33,6 +33,15 @@
   --warning-bg: #FFFBEB;
   --info: #2563EB;
   --info-bg: #EFF6FF;
+  
+  /* UI sizing variables (adjustable via controls) */
+  --card-padding: 1.25rem; /* default p-5 */
+  --card-radius: 0.75rem;
+  --kpi-value-size: 2rem; /* text-3xl */
+  --kpi-title-size: 0.6875rem; /* 11px */
+  --kpi-subtitle-size: 0.75rem; /* 12px */
+  --kpi-icon-size: 2.5rem; /* 40px container */
+  --card-gap: 1rem;
 }
 
 .dark {
@@ -100,6 +109,55 @@
   .card-hover:hover {
     box-shadow: 0 8px 24px rgba(37, 99, 235, 0.10);
     transform: translateY(-1px);
+  }
+
+  .card-padding {
+    padding: var(--card-padding);
+  }
+
+  .card-radius {
+    border-radius: var(--card-radius);
+  }
+
+  .kpi-value {
+    font-size: var(--kpi-value-size);
+    line-height: 1;
+  }
+
+  .kpi-title {
+    font-size: var(--kpi-title-size);
+  }
+
+  .kpi-subtitle {
+    font-size: var(--kpi-subtitle-size);
+  }
+
+  .kpi-icon-size {
+    width: var(--kpi-icon-size);
+    height: var(--kpi-icon-size);
+  }
+
+  /* Style presets */
+  .ui-minimal .card-hover:hover {
+    box-shadow: none;
+    transform: none;
+  }
+
+  .ui-minimal .card-hover {
+    box-shadow: none;
+  }
+
+  .ui-minimal .border {
+    border-color: transparent !important;
+  }
+
+  .ui-formal .card-hover:hover {
+    box-shadow: 0 10px 30px rgba(2,6,23,0.12);
+    transform: translateY(-3px);
+  }
+
+  .ui-formal .card-hover {
+    box-shadow: 0 4px 12px rgba(2,6,23,0.06);
   }
 
   /* Chemistry-themed decorative elements */

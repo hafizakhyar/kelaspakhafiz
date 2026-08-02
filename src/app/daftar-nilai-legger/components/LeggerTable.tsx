@@ -1,8 +1,16 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import Badge from '@/components/ui/Badge';
 import { ChevronUp, ChevronDown, ChevronsUpDown } from 'lucide-react';
+
+interface BabSkor {
+  bab: number;
+  tugas1: number | null;
+  tugas2: number | null;
+  tugas3: number | null;
+  ph: number | null;
+}
 
 interface NilaiSiswa {
   id: string;
@@ -13,44 +21,35 @@ interface NilaiSiswa {
   nh3: number | null;
   uts: number | null;
   uas: number | null;
+  babScores: BabSkor[];
+  ats: number | null;
+  final: number | null;
 }
 
 interface LeggerTableProps {
   data: NilaiSiswa[];
-  onNilaiChange: (id: string, field: keyof NilaiSiswa, value: number | null) => void;
+  onNilaiChange: (id: string, field: string, value: number | null) => void;
   kkm: number;
   externalSortDir?: 'asc' | 'desc';
+  semesterType: 'ganjil' | 'genap';
 }
 
-type SortField = 'nama' | 'na' | 'uts' | 'uas';
+type SortField = 'nama' | 'na';
 type SortDir = 'asc' | 'desc' | null;
 
 function calcNA(row: NilaiSiswa): number | null {
-  const { nh1, nh2, nh3, uts, uas } = row;
-  const nhValues = [nh1, nh2, nh3].filter((v): v is number => v !== null);
-  const hasAny = nhValues.length > 0 || uts !== null || uas !== null;
-  if (!hasAny) return null;
+  const { nh1, nh2, nh3, uts, uas, babScores, ats, final } = row;
+  const values = [
+    ...[nh1, nh2, nh3, uts, uas].filter((v): v is number => v !== null),
+    ...babScores.flatMap((item) => [item.tugas1, item.tugas2, item.tugas3, item.ph].filter((v): v is number => v !== null)),
+    ...(ats !== null ? [ats] : []),
+    ...(final !== null ? [final] : []),
+  ];
 
-  // Only include filled components in weighted average
-  let totalWeight = 0;
-  let totalScore = 0;
+  if (values.length === 0) return null;
 
-  if (nhValues.length > 0) {
-    const nhAvg = nhValues.reduce((a, b) => a + b, 0) / nhValues.length;
-    totalScore += nhAvg * 0.4;
-    totalWeight += 0.4;
-  }
-  if (uts !== null) {
-    totalScore += uts * 0.3;
-    totalWeight += 0.3;
-  }
-  if (uas !== null) {
-    totalScore += uas * 0.3;
-    totalWeight += 0.3;
-  }
-
-  if (totalWeight === 0) return null;
-  return Math.round((totalScore / totalWeight) * 10) / 10;
+  const average = values.reduce((sum, value) => sum + value, 0) / values.length;
+  return Math.round(average * 10) / 10;
 }
 
 function NilaiInput({
@@ -81,7 +80,7 @@ function NilaiInput({
   );
 }
 
-export default function LeggerTable({ data, onNilaiChange, kkm, externalSortDir }: LeggerTableProps) {
+export default function LeggerTable({ data, onNilaiChange, kkm, externalSortDir, semesterType }: LeggerTableProps) {
   const [sortField, setSortField] = useState<SortField | null>('nama');
   const [sortDir, setSortDir] = useState<SortDir>(externalSortDir ?? 'asc');
 
@@ -122,12 +121,6 @@ export default function LeggerTable({ data, onNilaiChange, kkm, externalSortDir 
     } else if (sortField === 'na') {
       aVal = calcNA(a) ?? -1;
       bVal = calcNA(b) ?? -1;
-    } else if (sortField === 'uts') {
-      aVal = a.uts ?? -1;
-      bVal = b.uts ?? -1;
-    } else if (sortField === 'uas') {
-      aVal = a.uas ?? -1;
-      bVal = b.uas ?? -1;
     }
     if (typeof aVal === 'string') {
       return sortDir === 'asc' ? aVal.localeCompare(bVal as string,'id')
@@ -149,6 +142,8 @@ export default function LeggerTable({ data, onNilaiChange, kkm, externalSortDir 
     return 'text-negative font-600';
   };
 
+  const finalLabel = semesterType === 'ganjil' ? 'ASAS' : 'ASAT';
+
   return (
     <div className="bg-card border border-border rounded-xl shadow-card overflow-hidden">
       <div className="overflow-x-auto">
@@ -162,21 +157,14 @@ export default function LeggerTable({ data, onNilaiChange, kkm, externalSortDir 
                 <span className="flex items-center gap-1">Nama Siswa <SortIcon field="nama" /></span>
               </th>
               <th className="px-4 py-3 text-left text-[11px] font-600 text-muted-foreground uppercase tracking-wider w-28">NIS</th>
-              <th className="px-4 py-3 text-center text-[11px] font-600 text-muted-foreground uppercase tracking-wider w-16">NH 1</th>
-              <th className="px-4 py-3 text-center text-[11px] font-600 text-muted-foreground uppercase tracking-wider w-16">NH 2</th>
-              <th className="px-4 py-3 text-center text-[11px] font-600 text-muted-foreground uppercase tracking-wider w-16">NH 3</th>
-              <th
-                className="px-4 py-3 text-center text-[11px] font-600 text-muted-foreground uppercase tracking-wider w-16 cursor-pointer select-none hover:text-foreground transition-colors"
-                onClick={() => handleSort('uts')}
-              >
-                <span className="flex items-center justify-center gap-1">UTS <SortIcon field="uts" /></span>
-              </th>
-              <th
-                className="px-4 py-3 text-center text-[11px] font-600 text-muted-foreground uppercase tracking-wider w-16 cursor-pointer select-none hover:text-foreground transition-colors"
-                onClick={() => handleSort('uas')}
-              >
-                <span className="flex items-center justify-center gap-1">UAS <SortIcon field="uas" /></span>
-              </th>
+              {[1, 2, 3, 4].flatMap((bab) => [
+                <th key={`bab-${bab}-t1`} className="px-2 py-3 text-center text-[10px] font-600 text-muted-foreground uppercase tracking-wider w-16">Bab {bab} T1</th>,
+                <th key={`bab-${bab}-t2`} className="px-2 py-3 text-center text-[10px] font-600 text-muted-foreground uppercase tracking-wider w-16">Bab {bab} T2</th>,
+                <th key={`bab-${bab}-t3`} className="px-2 py-3 text-center text-[10px] font-600 text-muted-foreground uppercase tracking-wider w-16">Bab {bab} T3</th>,
+                <th key={`bab-${bab}-ph`} className="px-2 py-3 text-center text-[10px] font-600 text-muted-foreground uppercase tracking-wider w-16">Bab {bab} PH</th>,
+              ])}
+              <th className="px-2 py-3 text-center text-[10px] font-600 text-muted-foreground uppercase tracking-wider w-16">ATS</th>
+              <th className="px-2 py-3 text-center text-[10px] font-600 text-muted-foreground uppercase tracking-wider w-16">{finalLabel}</th>
               <th
                 className="px-4 py-3 text-center text-[11px] font-600 text-muted-foreground uppercase tracking-wider w-20 cursor-pointer select-none hover:text-foreground transition-colors"
                 onClick={() => handleSort('na')}
@@ -199,45 +187,28 @@ export default function LeggerTable({ data, onNilaiChange, kkm, externalSortDir 
                     <span className="font-500 text-foreground">{siswa.nama}</span>
                   </td>
                   <td className="px-4 py-2.5 text-muted-foreground font-tabular text-xs">{siswa.nis}</td>
-                  <td className="px-4 py-2.5 text-center">
-                    <NilaiInput
-                      value={siswa.nh1}
-                      onChange={(v) => onNilaiChange(siswa.id, 'nh1', v)}
-                      id={siswa.id}
-                      field="NH1"
-                    />
+                  {[1, 2, 3, 4].flatMap((bab) => {
+                    const item = siswa.babScores[bab - 1] ?? { tugas1: null, tugas2: null, tugas3: null, ph: null };
+                    return [
+                      <td key={`${siswa.id}-bab-${bab}-t1`} className="px-2 py-2.5 text-center">
+                        <NilaiInput value={item.tugas1} onChange={(v) => onNilaiChange(siswa.id, `bab-${bab}-tugas1`, v)} id={siswa.id} field={`Bab ${bab} Tugas 1`} />
+                      </td>,
+                      <td key={`${siswa.id}-bab-${bab}-t2`} className="px-2 py-2.5 text-center">
+                        <NilaiInput value={item.tugas2} onChange={(v) => onNilaiChange(siswa.id, `bab-${bab}-tugas2`, v)} id={siswa.id} field={`Bab ${bab} Tugas 2`} />
+                      </td>,
+                      <td key={`${siswa.id}-bab-${bab}-t3`} className="px-2 py-2.5 text-center">
+                        <NilaiInput value={item.tugas3} onChange={(v) => onNilaiChange(siswa.id, `bab-${bab}-tugas3`, v)} id={siswa.id} field={`Bab ${bab} Tugas 3`} />
+                      </td>,
+                      <td key={`${siswa.id}-bab-${bab}-ph`} className="px-2 py-2.5 text-center">
+                        <NilaiInput value={item.ph} onChange={(v) => onNilaiChange(siswa.id, `bab-${bab}-ph`, v)} id={siswa.id} field={`Bab ${bab} PH`} />
+                      </td>,
+                    ];
+                  })}
+                  <td className="px-2 py-2.5 text-center">
+                    <NilaiInput value={siswa.ats} onChange={(v) => onNilaiChange(siswa.id, 'ats', v)} id={siswa.id} field="ATS" />
                   </td>
-                  <td className="px-4 py-2.5 text-center">
-                    <NilaiInput
-                      value={siswa.nh2}
-                      onChange={(v) => onNilaiChange(siswa.id, 'nh2', v)}
-                      id={siswa.id}
-                      field="NH2"
-                    />
-                  </td>
-                  <td className="px-4 py-2.5 text-center">
-                    <NilaiInput
-                      value={siswa.nh3}
-                      onChange={(v) => onNilaiChange(siswa.id, 'nh3', v)}
-                      id={siswa.id}
-                      field="NH3"
-                    />
-                  </td>
-                  <td className="px-4 py-2.5 text-center">
-                    <NilaiInput
-                      value={siswa.uts}
-                      onChange={(v) => onNilaiChange(siswa.id, 'uts', v)}
-                      id={siswa.id}
-                      field="UTS"
-                    />
-                  </td>
-                  <td className="px-4 py-2.5 text-center">
-                    <NilaiInput
-                      value={siswa.uas}
-                      onChange={(v) => onNilaiChange(siswa.id, 'uas', v)}
-                      id={siswa.id}
-                      field="UAS"
-                    />
+                  <td className="px-2 py-2.5 text-center">
+                    <NilaiInput value={siswa.final} onChange={(v) => onNilaiChange(siswa.id, 'final', v)} id={siswa.id} field={finalLabel} />
                   </td>
                   <td className="px-4 py-2.5 text-center">
                     <span className={`text-sm font-tabular ${nilaiColors(na)}`}>
@@ -258,6 +229,9 @@ export default function LeggerTable({ data, onNilaiChange, kkm, externalSortDir 
             })}
           </tbody>
         </table>
+      </div>
+      <div className="px-4 py-3 border-t border-border bg-muted/20 text-[11px] text-muted-foreground">
+        Keterangan: PH = Penilaian Harian, ATS = Asesmen Tengah Semester, {finalLabel === 'ASAS' ? 'ASAS = Asesmen Sumatif Akhir Semester' : 'ASAT = Asesmen Sumatif Akhir Tahun'}.
       </div>
     </div>
   );

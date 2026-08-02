@@ -24,6 +24,7 @@ export interface DashboardPreferences {
   show_upcoming_schedule: boolean;
   default_kelas: string;
   theme: 'light' | 'dark' | 'system';
+  ui_size_preset?: Record<string, any>;
 }
 
 export const defaultPreferences: DashboardPreferences = {
