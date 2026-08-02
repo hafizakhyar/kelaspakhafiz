@@ -116,6 +116,7 @@ function DashboardContent() {
             { label: 'Input Nilai Siswa', href: '/daftar-nilai-legger', color: 'bg-[var(--positive)] text-white' },
             { label: 'Tambah Tugas Baru', href: '/daftar-tugas', color: 'bg-[var(--warning)] text-white' },
             { label: 'Tulis Jurnal KBM', href: '/catatan-guru', color: 'bg-muted text-foreground' },
+            { label: 'Jadwal Pelajaran', href: '/jadwal-pelajaran', color: 'bg-[var(--secondary)] text-white' },
           ]?.map((action) => (
             <a
               key={`qa-${action?.label}`}

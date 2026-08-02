@@ -20,6 +20,7 @@ import {
   BarChart2,
   LineChart,
   BookOpenCheck,
+  CalendarCheck,
 } from 'lucide-react';
 
 interface NavItem {
@@ -49,6 +50,12 @@ const navItems: NavItem[] = [
     label: 'Daftar Nilai',
     href: '/daftar-nilai-legger',
     icon: <BookOpen size={20} />,
+  },
+  {
+    id: 'nav-jadwal',
+    label: 'Jadwal Pelajaran',
+    href: '/jadwal-pelajaran',
+    icon: <CalendarCheck size={20} />,
   },
   {
     id: 'nav-tugas',

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
   Users,
   School,
@@ -8,22 +9,27 @@ import {
   CalendarClock,
   TrendingUp,
   AlertTriangle,
+  Beaker,
+  CalendarCheck,
 } from 'lucide-react';
 import { dashboardService, DashboardStats } from '@/lib/services/dashboardService';
+import { jadwalService } from '@/lib/services/jadwalService';
 
 interface KPICardProps {
   id: string;
   title: string;
-  value: string;
-  subtitle: string;
+  value?: string;
+  subtitle?: string;
   icon: React.ReactNode;
   trend?: { value: string; positive: boolean };
   alert?: boolean;
   accent?: boolean;
   colSpan?: string;
+  quote?: { text: string; author: string };
+  href?: string;
 }
 
-function KPICard({ title, value, subtitle, icon, trend, alert, accent, colSpan }: KPICardProps) {
+function KPICard({ title, value, subtitle, icon, trend, alert, accent, colSpan, quote, href }: KPICardProps) {
   let cardClass = 'bg-card border border-border';
   let iconClass = 'bg-primary/10 text-primary';
   let valueClass = 'text-foreground';
@@ -38,8 +44,10 @@ function KPICard({ title, value, subtitle, icon, trend, alert, accent, colSpan }
     valueClass = 'text-[var(--positive)]';
   }
 
-  return (
-    <div className={`${colSpan ?? ''} ${cardClass} rounded-xl p-5 shadow-card card-hover flex flex-col gap-3`}>
+  const isQuoteCard = Boolean(quote);
+
+  const cardContent = (
+    <div className={`${colSpan ?? ''} ${cardClass} rounded-xl p-5 shadow-card card-hover flex flex-col gap-4 ${href ? 'cursor-pointer hover:-translate-y-0.5 transition-transform' : ''}`}>
       <div className="flex items-start justify-between">
         <div className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${iconClass}`}>
           {icon}
@@ -52,29 +60,104 @@ function KPICard({ title, value, subtitle, icon, trend, alert, accent, colSpan }
       </div>
       <div>
         <p className="text-[11px] font-500 text-muted-foreground uppercase tracking-wider mb-1">{title}</p>
-        <p className={`text-3xl font-800 font-tabular leading-none ${valueClass}`}>{value}</p>
+        {!isQuoteCard && <p className={`text-3xl font-800 font-tabular leading-none ${valueClass}`}>{value}</p>}
       </div>
       <div>
-        <p className="text-xs text-muted-foreground leading-snug">{subtitle}</p>
-        {trend && (
-          <p className={`text-xs font-500 mt-1 ${trend.positive ? 'text-[var(--positive)]' : 'text-negative'}`}>
-            {trend.positive ? '▲' : '▼'} {trend.value}
-          </p>
+        {isQuoteCard ? (
+          <div className="space-y-3">
+            <p className="text-base sm:text-lg font-semibold text-foreground leading-relaxed">“{quote?.text}”</p>
+            <p className="text-sm text-muted-foreground">— {quote?.author}</p>
+          </div>
+        ) : (
+          <>
+            <p className="text-xs text-muted-foreground leading-snug">{subtitle}</p>
+            {trend && (
+              <p className={`text-xs font-500 mt-1 ${trend.positive ? 'text-[var(--positive)]' : 'text-negative'}`}>
+                {trend.positive ? '▲' : '▼'} {trend.value}
+              </p>
+            )}
+            {href && (
+              <p className="mt-4 text-xs font-semibold text-primary">Lihat Jadwal →</p>
+            )}
+          </>
         )}
       </div>
     </div>
   );
+
+  return href ? (
+    <Link href={href} aria-label={title}>
+      {cardContent}
+    </Link>
+  ) : (
+    cardContent
+  );
 }
+
+const chemistryQuotes = [
+  {
+    text: 'In science one tries to tell people, in such a way as to be understood by everyone, something that no one ever knew before.',
+    author: 'Paul Dirac',
+  },
+  {
+    text: 'Nothing in life is to be feared. It is only to be understood.',
+    author: 'Marie Curie',
+  },
+  {
+    text: 'The death of one man is a tragedy. The death of millions is a statistic.',
+    author: 'Joseph Stalin',
+  },
+  {
+    text: 'Chemistry is necessarily an experimental science: its conclusions are drawn from data, and its principles supported by evidence from facts.',
+    author: 'Michael Faraday',
+  },
+  {
+    text: 'The most abundant elements in the earth are the same as those in the stars.',
+    author: 'Antoine Lavoisier',
+  },
+  {
+    text: 'Every particle of matter in the universe attracts every other particle with a force varying directly as the product of the masses and inversely as the square of the distance.',
+    author: 'Isaac Newton',
+  },
+  {
+    text: 'The best way to learn about chemistry is to do it.',
+    author: 'Alfred Nobel',
+  },
+  {
+    text: 'Nature uses only the longest threads to weave her patterns, so that each small piece of her fabric reveals the organization of the entire tapestry.',
+    author: 'Richard Feynman',
+  },
+];
 
 export default function DashboardKPIGrid() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [scheduleSummary, setScheduleSummary] = useState({ count: 0, next: 'Memuat jadwal...' });
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    dashboardService.getDashboardStats().then((data) => {
-      setStats(data);
+    const load = async () => {
+      const [dashboardData, scheduleData] = await Promise.all([
+        dashboardService.getDashboardStats(),
+        jadwalService.getWeeklySchedule(),
+      ]);
+
+      setStats(dashboardData);
+
+      const count = scheduleData.length;
+      const today = new Date();
+      const dayOfWeek = today.getDay();
+      const currentDay = dayOfWeek === 0 ? 7 : dayOfWeek;
+      const ordered = [...scheduleData].sort((a, b) => a.day_of_week - b.day_of_week || a.jam.localeCompare(b.jam));
+      const nextItem = ordered.find((item) => item.day_of_week >= currentDay) || ordered[0];
+      const nextText = nextItem
+        ? `${nextItem.hari}, ${nextItem.jam} • ${nextItem.mata_pelajaran}`
+        : 'Belum ada jadwal';
+
+      setScheduleSummary({ count, next: nextText });
       setIsLoading(false);
-    });
+    };
+
+    load();
   }, []);
 
   const kelasSubtitle = stats?.kelasList?.length
@@ -84,6 +167,11 @@ export default function DashboardKPIGrid() {
   const kehadiranSubtitle = stats
     ? `${stats.kehadiranHariIni.hadir} hadir · ${stats.kehadiranHariIni.izin} izin · ${stats.kehadiranHariIni.sakit} sakit · ${stats.kehadiranHariIni.alpa} alpa`
     : 'Memuat...';
+
+  const today = new Date();
+  const quoteIndex =
+    Math.floor(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) / 86400000) % chemistryQuotes.length;
+  const dailyQuote = chemistryQuotes[quoteIndex];
 
   const kpiData: KPICardProps[] = [
     {
@@ -127,11 +215,22 @@ export default function DashboardKPIGrid() {
       accent: stats ? stats.rataRataNilai >= 75 : false,
     },
     {
-      id: 'kpi-kuis',
-      title: 'Kuis / Lomba Terdekat',
-      value: '—',
-      subtitle: 'Lihat jadwal di menu Kuis & Lomba',
-      icon: <CalendarClock size={22} />,
+      id: 'kpi-jadwal-preview',
+      title: 'Jadwal Pelajaran',
+      value: isLoading ? '...' : String(scheduleSummary.count),
+      subtitle: scheduleSummary.next,
+      icon: <CalendarCheck size={22} />,
+      accent: true,
+      href: '/jadwal-pelajaran',
+      colSpan: 'md:col-span-2 xl:col-span-2',
+    },
+    {
+      id: 'kpi-chemistry-quote',
+      title: 'Quote Kimia Hari Ini',
+      icon: <Beaker size={22} />,
+      quote: dailyQuote,
+      accent: true,
+      colSpan: 'md:col-span-2 xl:col-span-2',
     },
   ];
 
