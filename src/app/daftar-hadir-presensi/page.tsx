@@ -6,9 +6,10 @@ import AppLayout from '@/components/AppLayout';
 import PresensiFilters from './components/PresensiFilters';
 import PresensiSummary from './components/PresensiSummary';
 import PresensiTable from './components/PresensiTable';
+import PresensiExportModal from './components/PresensiExportModal';
 import { presensiService, SiswaRow, PresensiRow } from '@/lib/services/presensiService';
 import { exportToCSV, exportToPDF, importFromCSV } from '@/lib/utils/exportUtils';
-import { Download, Upload, ArrowDownAZ, ArrowUpZA, FileText, RefreshCw, WifiOff } from 'lucide-react';
+import { Download, Upload, ArrowDownAZ, ArrowUpZA, FileText, RefreshCw, WifiOff, TableProperties } from 'lucide-react';
 
 type StatusPresensi = 'H' | 'I' | 'S' | 'A';
 
@@ -33,6 +34,7 @@ export default function PresensiPage() {
   const [presensiData, setPresensiData] = useState<SiswaPresensi[]>([]);
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   const [showExportMenu, setShowExportMenu] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
   const importRef = useRef<HTMLInputElement>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const retryCountRef = useRef(0);
@@ -213,6 +215,17 @@ export default function PresensiPage() {
     setShowExportMenu((v) => !v);
   };
 
+  const handleOpenRekapModal = () => {
+    setShowExportMenu(false);
+    setShowExportModal(true);
+  };
+
+  const handleRekapExportSuccess = () => {
+    toast.success('Rekap presensi berhasil diunduh', {
+      description: 'File rekap kumulatif telah disimpan ke perangkat Anda.',
+    });
+  };
+
   const sortedPresensiData = useMemo(() => {
     return [...presensiData].sort((a, b) =>
       sortDir === 'asc' ? a.nama.localeCompare(b.nama, 'id')
@@ -265,20 +278,28 @@ export default function PresensiPage() {
                 Ekspor
               </button>
               {showExportMenu && (
-                <div className="absolute right-0 top-full mt-1 z-30 bg-card border border-border rounded-xl shadow-card-lg overflow-hidden min-w-[160px]">
+                <div className="absolute right-0 top-full mt-1 z-30 bg-card border border-border rounded-xl shadow-card-lg overflow-hidden min-w-[200px]">
+                  <button
+                    onClick={handleOpenRekapModal}
+                    className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-foreground hover:bg-muted transition-colors text-left"
+                  >
+                    <TableProperties size={14} className="text-primary" />
+                    Rekap Kumulatif
+                  </button>
+                  <div className="border-t border-border" />
                   <button
                     onClick={handleExportCSV}
                     className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-foreground hover:bg-muted transition-colors text-left"
                   >
                     <Download size={14} className="text-emerald-600" />
-                    Ekspor CSV
+                    Ekspor CSV (Hari Ini)
                   </button>
                   <button
                     onClick={handleExportPDF}
                     className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-foreground hover:bg-muted transition-colors text-left"
                   >
                     <FileText size={14} className="text-red-500" />
-                    Ekspor PDF
+                    Ekspor PDF (Hari Ini)
                   </button>
                 </div>
               )}
@@ -293,7 +314,7 @@ export default function PresensiPage() {
           selectedTanggal={selectedTanggal}
           onTanggalChange={setSelectedTanggal}
           onSave={handleSave}
-          onExport={() => {}}
+          onExport={() => setShowExportModal(true)}
           isSaving={isSaving}
         />
 
@@ -378,6 +399,14 @@ export default function PresensiPage() {
           </span>
         </div>
       </div>
+
+      {showExportModal && (
+        <PresensiExportModal
+          defaultKelas={selectedKelas}
+          onClose={() => setShowExportModal(false)}
+          onSuccess={handleRekapExportSuccess}
+        />
+      )}
     </AppLayout>
   );
 }
