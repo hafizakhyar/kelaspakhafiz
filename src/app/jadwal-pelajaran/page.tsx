@@ -14,6 +14,9 @@ import {
   MapPin,
   Sparkles,
   CalendarRange,
+  Pencil,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 
 const DAY_NAMES = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'];
@@ -31,6 +34,7 @@ export default function JadwalPelajaranPage() {
   const [loading, setLoading] = useState(true);
   const [isScheduleOpen, setIsScheduleOpen] = useState(false);
   const [isEventOpen, setIsEventOpen] = useState(false);
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [formSchedule, setFormSchedule] = useState<JadwalPelajaranInsert>({
     day_of_week: 1,
     hari: DAY_NAMES[0],
@@ -105,6 +109,33 @@ export default function JadwalPelajaranPage() {
     }
   };
 
+  const handleEditEvent = (event: any) => {
+    setEditingEventId(event.id);
+    setFormEvent({
+      tanggal: event.tanggal,
+      judul: event.judul,
+      tipe: event.tipe,
+      deskripsi: event.deskripsi || '',
+    });
+    setIsEventOpen(true);
+  };
+
+  const handleUpdateEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingEventId) return;
+    try {
+      const updatedEvent = await jadwalService.updateAcademicEvent(editingEventId, formEvent);
+      if (!updatedEvent) throw new Error('Tidak bisa memperbarui agenda');
+      setEvents((prev) => prev.map((item) => (item.id === editingEventId ? updatedEvent : item)));
+      toast.success('Agenda akademik berhasil diperbarui.');
+      setIsEventOpen(false);
+      setEditingEventId(null);
+    } catch (error) {
+      console.error(error);
+      toast.error('Gagal memperbarui agenda.');
+    }
+  };
+
   const handleDeleteSchedule = async (id: string) => {
     const confirmed = confirm('Hapus jadwal ini?');
     if (!confirmed) return;
@@ -129,13 +160,33 @@ export default function JadwalPelajaranPage() {
     }
   };
 
+  const handleMoveEvent = async (index: number, direction: 'up' | 'down') => {
+    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= events.length) return;
+
+    const reordered = [...events];
+    [reordered[index], reordered[targetIndex]] = [reordered[targetIndex], reordered[index]];
+
+    // Optimistic update
+    setEvents(reordered);
+
+    const success = await jadwalService.reorderAcademicEvents(reordered.map((e) => e.id));
+    if (!success) {
+      // Revert on failure
+      setEvents(events);
+      toast.error('Gagal mengubah urutan agenda.');
+      return;
+    }
+    toast.success(direction === 'up' ? 'Agenda diprioritaskan.' : 'Agenda diturunkan.');
+  };
+
   return (
     <AppLayout>
       <div className="space-y-6 py-6">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
             <p className="text-xs uppercase tracking-widest text-muted-foreground font-600">Jadwal & Kalender Akademik</p>
-            <h1 className="text-2xl font-700 text-foreground">Kelola Jadwal Pelajaran dan Agenda</h1>
+            <h1 className="text-2xl font-700 text-foreground">Kelola Jadwal & Agenda</h1>
             <p className="text-sm text-muted-foreground max-w-2xl mt-2">
               Tambahkan jadwal mingguan untuk kelas dan ruang, lalu catat tanggal penting seperti UTS, UAS, libur, atau rapat guru.
             </p>
@@ -258,7 +309,7 @@ export default function JadwalPelajaranPage() {
                 ) : events.length === 0 ? (
                   <div className="text-sm text-muted-foreground">Belum ada agenda.</div>
                 ) : (
-                  events.map((event) => (
+                  events.map((event, index) => (
                     <div
                       key={event.id}
                       className="rounded-3xl border border-border bg-background p-4 hover:border-primary transition-colors"
@@ -271,12 +322,38 @@ export default function JadwalPelajaranPage() {
                         <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">{event.tipe}</span>
                       </div>
                       {event.deskripsi && <p className="mt-3 text-sm text-muted-foreground">{event.deskripsi}</p>}
-                      <button
-                        onClick={() => handleDeleteEvent(event.id)}
-                        className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-negative hover:text-negative/90"
-                      >
-                        <Trash2 size={14} /> Hapus
-                      </button>
+                      <div className="mt-4 flex items-center gap-4">
+                        <button
+                          onClick={() => handleEditEvent(event)}
+                          className="inline-flex items-center gap-2 text-xs font-semibold text-primary hover:text-primary/90"
+                        >
+                          <Pencil size={14} /> Edit
+                        </button>
+                        <button
+                          onClick={() => handleDeleteEvent(event.id)}
+                          className="inline-flex items-center gap-2 text-xs font-semibold text-negative hover:text-negative/90"
+                        >
+                          <Trash2 size={14} /> Hapus
+                        </button>
+                        <div className="ml-auto flex items-center gap-1">
+                          <button
+                            onClick={() => handleMoveEvent(index, 'up')}
+                            disabled={index === 0}
+                            title="Prioritaskan agenda"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-primary/10 hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-muted-foreground transition-colors"
+                          >
+                            <ArrowUp size={14} />
+                          </button>
+                          <button
+                            onClick={() => handleMoveEvent(index, 'down')}
+                            disabled={index === events.length - 1}
+                            title="Turunkan prioritas agenda"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-primary/10 hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-muted-foreground transition-colors"
+                          >
+                            <ArrowDown size={14} />
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   ))
                 )}
@@ -307,13 +384,26 @@ export default function JadwalPelajaranPage() {
             <div className="mx-auto max-w-3xl overflow-hidden rounded-[2rem] border border-border bg-card shadow-card-lg">
               <div className="flex flex-col gap-4 p-6 md:flex-row md:items-center md:justify-between border-b border-border">
                 <div>
-                  <p className="text-sm font-semibold text-foreground">{isScheduleOpen ? 'Tambah Jadwal Pelajaran' : 'Tambah Agenda Akademik'}</p>
-                  <p className="text-xs text-muted-foreground mt-1">Isi form untuk menyimpan data baru.</p>
+                  <p className="text-sm font-semibold text-foreground">
+                    {isScheduleOpen
+                      ? 'Tambah Jadwal'
+                      : editingEventId
+                        ? 'Edit Agenda Akademik'
+                        : 'Tambah Agenda Akademik'}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {isScheduleOpen
+                      ? 'Isi form untuk menyimpan data baru.'
+                      : editingEventId
+                        ? 'Perbarui data agenda akademik.'
+                        : 'Isi form untuk menyimpan data baru.'}
+                  </p>
                 </div>
                 <button
                   onClick={() => {
                     setIsScheduleOpen(false);
                     setIsEventOpen(false);
+                    setEditingEventId(null);
                   }}
                   className="text-sm font-semibold text-muted-foreground hover:text-foreground"
                 >
@@ -400,7 +490,7 @@ export default function JadwalPelajaranPage() {
                     </button>
                   </form>
                 ) : (
-                  <form className="grid gap-4" onSubmit={handleSaveEvent}>
+                  <form className="grid gap-4" onSubmit={editingEventId ? handleUpdateEvent : handleSaveEvent}>
                     <div className="grid gap-4 sm:grid-cols-2">
                       <label className="space-y-2 text-sm text-foreground">
                         Tanggal
@@ -452,7 +542,7 @@ export default function JadwalPelajaranPage() {
                       type="submit"
                       className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
                     >
-                      <Plus size={16} /> Simpan Agenda
+                      <Plus size={16} /> {editingEventId ? 'Perbarui Agenda' : 'Simpan Agenda'}
                     </button>
                   </form>
                 )}

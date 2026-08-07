@@ -54,7 +54,7 @@ const navItems: NavItem[] = [
   },
   {
     id: 'nav-jadwal',
-    label: 'Jadwal Pelajaran',
+    label: 'Jadwal & Agenda',
     href: '/jadwal-pelajaran',
     icon: <CalendarCheck size={20} />,
   },

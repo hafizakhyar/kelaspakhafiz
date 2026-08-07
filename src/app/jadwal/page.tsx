@@ -23,12 +23,12 @@ export default function JadwalPage() {
       {/* Header Halaman */}
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-2xl font-bold text-gray-800">Jadwal Pelajaran & Kalender Akademik</h1>
+          <h1 className="text-2xl font-bold text-gray-800">Jadwal & Agenda - Kalender Akademik</h1>
           <p className="text-sm text-gray-500">Kelola jadwal mengajar mingguan dan agenda penting sekolah dengan mudah.</p>
         </div>
       </div>
 
-      {/* Bagian 1: Tabel Jadwal Pelajaran */}
+      {/* Bagian 1: Tabel Jadwal */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
         <h2 className="text-lg font-semibold text-gray-800 mb-4">📅 Jadwal Mengajar Mingguan</h2>
         <div className="overflow-x-auto">

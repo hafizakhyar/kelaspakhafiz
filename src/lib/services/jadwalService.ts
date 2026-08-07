@@ -20,6 +20,7 @@ export interface AkademikEventRow {
   judul: string;
   tipe: 'UTS' | 'UAS' | 'Libur' | 'Rapat' | 'Agenda';
   deskripsi: string | null;
+  sort_order: number;
   created_at: string;
   updated_at: string;
 }
@@ -38,6 +39,7 @@ export interface AkademikEventInsert {
   judul: string;
   tipe: 'UTS' | 'UAS' | 'Libur' | 'Rapat' | 'Agenda';
   deskripsi?: string;
+  sort_order?: number;
 }
 
 function isSchemaError(error: unknown): boolean {
@@ -76,6 +78,7 @@ export const jadwalService = {
     const { data, error } = await supabase
       .from('akademik_events')
       .select('*')
+      .order('sort_order', { ascending: true })
       .order('tanggal', { ascending: true });
 
     if (error) {
@@ -117,15 +120,45 @@ export const jadwalService = {
 
   async createAcademicEvent(row: AkademikEventInsert): Promise<AkademikEventRow | null> {
     const supabase = createClient();
+    // Get the max sort_order to append new event at the end
+    const { data: maxData, error: maxError } = await supabase
+      .from('akademik_events')
+      .select('sort_order')
+      .order('sort_order', { ascending: false })
+      .limit(1);
+
+    if (maxError && !isSchemaError(maxError)) {
+      console.error('getMaxSortOrder error:', maxError.message);
+    }
+
+    const nextSortOrder = (maxData && maxData.length > 0 ? (maxData[0].sort_order ?? 0) : 0) + 1;
+
     const { data, error } = await supabase
       .from('akademik_events')
-      .insert({ ...row, deskripsi: row.deskripsi || null })
+      .insert({ ...row, deskripsi: row.deskripsi || null, sort_order: row.sort_order ?? nextSortOrder })
       .select()
       .single();
 
     if (error) {
       if (isSchemaError(error)) throw error;
       console.error('createAcademicEvent error:', error.message);
+      return null;
+    }
+    return data;
+  },
+
+  async updateAcademicEvent(id: string, row: AkademikEventInsert): Promise<AkademikEventRow | null> {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('akademik_events')
+      .update({ ...row, deskripsi: row.deskripsi || null })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) {
+      if (isSchemaError(error)) throw error;
+      console.error('updateAcademicEvent error:', error.message);
       return null;
     }
     return data;
@@ -138,6 +171,25 @@ export const jadwalService = {
     if (error) {
       if (isSchemaError(error)) throw error;
       console.error('deleteAcademicEvent error:', error.message);
+      return false;
+    }
+    return true;
+  },
+
+  async reorderAcademicEvents(orderedIds: string[]): Promise<boolean> {
+    const supabase = createClient();
+    const updates = orderedIds.map((id, index) => ({
+      id,
+      sort_order: index + 1,
+    }));
+
+    const { error } = await supabase
+      .from('akademik_events')
+      .upsert(updates, { onConflict: 'id' });
+
+    if (error) {
+      if (isSchemaError(error)) throw error;
+      console.error('reorderAcademicEvents error:', error.message);
       return false;
     }
     return true;

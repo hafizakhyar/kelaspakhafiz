@@ -216,7 +216,7 @@ export default function DashboardKPIGrid() {
     },
     {
       id: 'kpi-jadwal-preview',
-      title: 'Jadwal Pelajaran',
+      title: 'Jadwal & Agenda',
       value: isLoading ? '...' : String(scheduleSummary.count),
       subtitle: scheduleSummary.next,
       icon: <CalendarCheck size={22} />,
